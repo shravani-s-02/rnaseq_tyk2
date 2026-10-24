@@ -1,4 +1,4 @@
-> **Note:** Sections marked **Instructions:** are scaffolding to guide you. Delete every
+ > **Note:** Sections marked **Instructions:** are scaffolding to guide you. Delete every
 > instruction block (and the Example Table) once you've filled in the section, so the final
 > document contains only your specifications.
 
@@ -31,10 +31,7 @@ flowchart TD
 
 # Objective
 
-> **Instructions:** Based on the diagram above, write a short paragraph describing the
-> workflow. You can use the template from the first project as inspiration.
->
-> *Delete this instruction block once you've completed this section.*
+A nextflow pipeline that takes a reference genome in a FASTA file, GTF annotation of the genome and Samplesheet paired end FASTQ reads, which generates a MultiQC report, counts matrix and gene ID to gene name mapping. The reference genome is aligned using STAR, the samplesheet goes through quality control using FASTQC. Then, The BAM file from alignment and GTF file is used to generate a counts matrix using VERSE. Finally the sample sheet, after quality control, and logs from STAR are used to generate a report using MultiQC 
 
 # Inputs
 
@@ -42,8 +39,8 @@ flowchart TD
 >
 > 1. How many samples?
 > 2. Where and how are the samples recorded? (i.e. a samplesheet with columns named X, Y, Z, etc.)
->
-> *Delete this instruction block once you've completed this section.*
+> 
+> There are 6 samples 
 
 # Outputs
 
@@ -79,8 +76,8 @@ Per pipeline run:
 
 | Step | Input type | Depends on |
 |---|---|---|
-|  |  |  |
-|  |  |  |
+| Download genome | Accession ID | - |
+| GTF annoation |  | - |
 |  |  |  |
 |  |  |  |
 |  |  |  |

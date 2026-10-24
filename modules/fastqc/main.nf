@@ -6,7 +6,6 @@ nextflow.enable.types = true
 record FastqRec {
     name: String
     fastq: Path
-
 }
 
 process FASTQC {

@@ -3,20 +3,45 @@
 nextflow.enable.types = true
 
 
-// use include to make your module processes available here
+include {FASTQC} from './modules/fastqc'
+include {PARSEGTF} from './modules/parse_gtf'
+include {STARINDEX} from './modules/star_index'
+include {STARALIGN} from './modules/star_align'
+include {MULTIQC} from './modules/multiqc'
+include {VERSE} from './modules/verse'
+include {CONCATCTS} from './modules/concat_cts'
 
 workflow {
     main:
+    read_ch = channel.fromPath(params.full_reads)
+                    .splitCsv(header: true)
+                    .map { row -> record(name: row.name, r1: file(row.r1), r2: file(row.r2))}
+    fastqc_ch = read_ch.flatMap { it -> [record(name: it.name, fastq: it.r1), record(name: it.name, fastq: it.r2)]}
 
-    
-    //publish:
+    fastqc_out = FASTQC(fastqc_ch)
 
+    parsegtf_out = PARSEGTF(file(params.gtf))
 
-    
+    star_index_ch = STARINDEX(record(fasta:file(params.full_reads), gtf:file(params.gtf)))
+
+    star_align_ch = STARALIGN(read_ch,  star_index_ch)
+
+    multiqc_in = fastqc_out.map{it -> it.zip}
+        .mix(star_align_ch.map{it -> it.logFile})
+        .collect()
+        .map{report -> report.toList()}
+
+    multiqc_ch = MULTIQC(multiqc_in)
+
+    verse_in = star_align_ch.map { r -> record(bamFile: r.bamFile, gtfFile: file(params.gtf)) }
+    verse_ch = VERSE(verse_in)
+
+    concat_cts_out = 
+    //publish:  
 }
 
-output {
+// output {
 
 
 
-}
+// }
