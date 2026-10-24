@@ -31,17 +31,21 @@ workflow {
         .collect()
         .map{report -> report.toList()}
 
-    multiqc_ch = MULTIQC(multiqc_in)
+    multiqc_out = MULTIQC(multiqc_in)
 
     verse_in = star_align_ch.map { r -> record(bamFile: r.bamFile, gtfFile: file(params.gtf)) }
     verse_ch = VERSE(verse_in)
 
-    concat_cts_out = 
-    //publish:  
+    concat_cts_in = verse_ch.collect().map{path -> path.toList()}
+
+    concat_cts_out = CONCATCTS(concat_cts_in)
+    
+    publish:
+    multiqc_report = multiqc_out
+    counts_matrix = concat_cts_out
 }
 
-// output {
-
-
-
-// }
+output {
+    multiqc_report {}
+    counts_matrix {}
+}

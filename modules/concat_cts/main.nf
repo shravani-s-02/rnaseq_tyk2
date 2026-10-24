@@ -3,22 +3,22 @@
 nextflow.enable.types = true
 
 process CONCATCTS{
-    label 'process_single'
-    container 'ghcr.io/bu-cds-bf528/biopython:latest'
+    label 'process_medium'
+    container 'ghcr.io/bu-cds-bf528/pandas:latest'
 
     input:
-    inputFile: Path
+    inputFile: List<Path>
 
     output:
-    record(mapping: file("gene_mapping.csv"))
+    file("counts_matrix.tsv")
 
     script:
     """
-    parse_gtf.py -i ${inputFile} -o gene_mapping.csv
+    concat_cts.py -i ${inputFile.join(" ")} -o counts_matrix.tsv
     """
 
     stub:
     """
-    touch gene_mapping.csv
+    touch counts_matrix.tsv
     """
 }

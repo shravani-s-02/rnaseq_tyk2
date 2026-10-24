@@ -9,7 +9,7 @@ record StarRec{
 
 
 process STARINDEX{
-    label 'process_low'
+    label 'process_high'
     container 'ghcr.io/bu-cds-bf528/star:latest'
 
     input:
