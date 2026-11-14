@@ -21,7 +21,7 @@ process STARINDEX{
     script:
     """
     mkdir star_index
-    STAR  --runThreadN $task.cpus --runMode genomeGenerate --genomeDir star_index --genomeFastaFiles ${files.fasta} --sjdbGTFfiles ${files.gtf}
+    STAR  --runThreadN $task.cpus --runMode genomeGenerate --genomeDir star_index --genomeFastaFiles ${files.fasta} --sjdbGTFfile ${files.gtf}
     """
 
     stub:

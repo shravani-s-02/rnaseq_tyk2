@@ -1,0 +1,9 @@
+name: nextflow_latest
+channels:
+- conda-forge
+- bioconda 
+
+dependencies:
+- nextflow=25.04.6
+- pandas=3.0.1
+- biopython=1.86

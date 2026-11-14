@@ -2,7 +2,7 @@
 
 nextflow.enable.types = true
 
-record FastaRec{
+record FastqRec{
     name: String
     r1: Path
     r2: Path
@@ -13,7 +13,7 @@ process STARALIGN{
     container 'ghcr.io/bu-cds-bf528/star:latest'
 
     input:
-    paths: FastaRec
+    paths: FastqRec
     index: Path
 
     output:

@@ -22,7 +22,7 @@ workflow {
 
     parsegtf_out = PARSEGTF(file(params.gtf))
 
-    star_index_ch = STARINDEX(record(fasta:file(params.full_reads), gtf:file(params.gtf)))
+    star_index_ch = STARINDEX(record(fasta:file(params.genome), gtf:file(params.gtf)))
 
     star_align_ch = STARALIGN(read_ch,  star_index_ch)
 
@@ -41,11 +41,13 @@ workflow {
     concat_cts_out = CONCATCTS(concat_cts_in)
     
     publish:
+    parse_gtf_file = parsegtf_out
     multiqc_report = multiqc_out
     counts_matrix = concat_cts_out
 }
 
 output {
+    parse_gtf_file {}
     multiqc_report {}
     counts_matrix {}
 }
