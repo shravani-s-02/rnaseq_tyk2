@@ -71,12 +71,6 @@ of origin.
 # Environment and Reproducibility
 For this project, we are switching over to using Docker containers through Singularity.
 
-> **Instructions:** Look at the [Pipeline Containers](https://github.com/bu-cds-bf528/pipeline_containers)
-> repository and fill in which versions of tools were used in your pipeline.
->
-> *Delete this instruction block once you've completed this section.*
-
-
 | Tool | Env file | Version |
 |---|---|---|
 | Base Environment | base_env.yml| nextflow=25.04.6, pandas=3.0.1, biopython=1.86 |
@@ -111,10 +105,10 @@ justification.
 
 | Step | Parameter justification | Confidence | Validation |
 |---|---|---|---|
-| Sequencing quality control |Default settings |High| Phread score is above 30 fro all positions in the sample |
+| Sequencing quality control |Default settings |High| Phread score is above 30 for all positions in the sample |
 | Genome indexing | Default, --runMode genomeGenerate to set the STAR tool to index the genome| High | A folder is generated containing the indexing files |
 | Alignment | Using Default, --outSAMtype BAM Unsorted as the format of the SAM file|High| The output file of the Alignment is a BAM file |
-| Quantification | -z 3, for Intersection_nonempty assigns reads that partially overlap a gene. -s 1, for forward stranded-ness | Low | Assigned reads are high and similar in the summary.txt|
+| Quantification | -z 3, for Intersection_nonempty assigns reads that partially overlap a gene. -s 2, for reverse stranded-ness | Medium | Assigned reads are high and similar in the summary.txt|
 | Counts concatenation | Join all counts together on gene ID to create a counts matrix|High| The counts matrix should have all samples and all genes should be present|
 | GTF parsing | Parsed out the gene id and and gene name from attributes column and skipped comments |High|Make sure there are no duplicate genes|
 | QC aggregation & reporting | Default | High | Include all genes in fastqc and STAR |

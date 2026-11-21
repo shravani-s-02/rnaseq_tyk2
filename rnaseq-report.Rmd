@@ -1,19 +1,15 @@
 ---
-title: "Project 2: RNAseq"
-author: "Your Name"
+title: 'Project 2: RNAseq'
+author: "Shravani Sista"
 date: "`r Sys.Date()`"
 output:
+  pdf_document:
+    toc: true
   html_document:
     toc: true
     toc_float: true
     number_sections: false
 ---
-
-> **Note:** Sections marked **Instructions:** are scaffolding to guide you. Delete every
-> instruction block once you've filled in the section, so the final document contains
-> only your analysis and writing. Delete this section as well.
-> If there is anything missing here or mistakes, please use the textbook guidelines as the
-> ultimate source of truth.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
@@ -25,6 +21,8 @@ library(DESeq2)
 library(tidyverse)
 library(fgsea)
 library(jsonlite)
+library(enrichR)
+library(ggrepel)
 ```
 
 ```{r load_data}
@@ -42,69 +40,25 @@ head(raw_gene_mapping)
 # Phase 1: Blind analysis
 
 ## Experimental Design
-
-> **Instructions (1 paragraph):** Using only the sample metadata you were given, describe
-> the experiment:
->
-> - How many groups are there, and how many replicates per group?
-> - What covariates are provided (e.g. sex, batch, sequencing run)?
-> - What comparison(s) can this design support? What kinds of effects might it be unable
->   to detect?
-> - What potential confounders would you be concerned about, and can you account for them
->   with the information you have?
->
-> *Delete this instruction block once you've completed this section.*
-> There are two groups, 1 control and 1 experimental group. There are 3 replicates per group. 
-> There are no covariates provided. It would be able to compare a control group vs a experimental one.
-> I don't know, not possible to figure that out with the information provided.
+There are two groups, 1 control and 1 experimental group. There are 3 replicates per group, no covariates are provided. 
+This design can support comparisons between a control group vs a experimental one. It is not possible to figure out what confounders to be concerned about with the information provided at this stage.
 
 
 ## Methods
-
-> **Instructions (as long as needed):** Concisely describe which steps were taken in the
-> analysis of the data, following our conventions for a methods section (see the methods
-> guidelines presentation).
->
-> - Specify the software versions used and the parameters for each step. If no parameters
->   were changed, state that default parameters were used.
-> - Include any details necessary for someone else to replicate your analysis exactly.
-> - You can exclude details that should not affect the results, such as exact file paths.
-> - Cover both the Nextflow pipeline you developed and the analyses in this notebook.
->
-> *Delete this instruction block once you've completed this section.*
->  
->
+To generate a MultiQC report, counts matrix and gene ID to name mapping, the pipeline takes a reference genome in a FASTA file, a GTF annotation of the genome and a Samplesheet of paired end FASTQ reads. A python script created to generate a tab-delimted file to map the gene ids to the gene names. Using STAR (Version 2.7.11b, default parameters) genome generate the indexed reference genome, taking the GTF annotation and FASTA file. The indexed reference genome is then passed to STAR (same version used for indexing, default parameters) for alignment, against the FASTQ reads, log and BAM files are generated for each sample. Before generating the MultiQC report, the FASTQ file goes through quality control using FASTQC(Version 0.12.1, default parameters). The quality control-ed FASTQC file and and log files from STAR align are passed onto to MultiQC(Version 1.33, default parameters) to create a comphrehensive quality report of the alignment. Following the alignment, using VERSE (Version 0.1.5 -z 3 -s 2) the BAM file from alignment and GTF file are used to generate the counts for each sample. Finally using a python script the counts from each samples are compiled into a single matrix. 
 
 
+For analysis, read the counts matrix and gene mapping file into R tables. The genes are filtered using the methodology in mentioned in the DeSEQ vignette, which is genes were kept if they had >= 10 counts raw counts in atleast 3 samples(3 being the smallest group size). The filtered data is compared to the unfiltered data to validate our filtering method, to make sure that too many genes are not removed. Normalise the filtered counts using vst, to generate a PCA plot. This is done to validate the samples being used. After deciding on whihc samples to use, using DESEQ2, the Differentially Expressed genes are identified. These genes are divided into up-regulated and down-regulated genes using adjusted p value of 0.05. Coming to identifying the most in significant biological pathways, the background gene sets used for enrichr are "GO_Biological_Process_2023" and "KEGG_2021_Human" because they are both are part of fgsea making enrichr comparable to it. The up and down regulated genes are submitted seperately to enrichr and fgsea.  
 
 ## Read Quality Control
 
-> **Instructions (1-2 paragraphs):** Use the MultiQC report or the individual FastQC and
-> STAR logs to evaluate the quality of the reads. At minimum, address each of the following
-> (even if there's no issue, state that there is no issue):
->
-> - The range of the number of reads in all the samples
-> - Any potential issues with the reads as flagged by FastQC
-> - Any overrepresented sequences, or adapter contamination in the reads
-> - The alignment rate of the reads to the reference genome
-> - Multimapping rate
-> - Whether you believe the experiment was of high quality and suitable for downstream
->   analysis. If not, what you would do to improve the quality of the reads?
->
-> *Delete this instruction block once you've completed this section.*
-
+The number of reads in all samples range between 84.5M to 118.9M. FASTQC flagged the sequence duplication levels for all samples but this is expected for RNA-seq. Of the 6 over represented sequences displayed, all have below 0.01% to 0.018% occurance of all reads. 12 samples had less than 1% of reads made up of overrepresented sequences. The adapter percentage content was between 0.01 and 0.55%.The alignment rate of uniquely mapped reads to the refrence genome is 79M to 110M between all samples. The multimapping rate is between 3M and 5.2M for all samples. The experiment is of high quality and suitable for downstream analysis.
 
 
 ## Filtering the Counts Matrix
+The filtering process as described in the DESEQ2 Vignette was used for the filtering of the count matrix. The rows were kept if they had >= 10 counts raw counts in atleast 3 samples(3 being the smallest group size). This removed 43047 genes from the counts matrix.
+This ensures that genes expressed in only one group are not removed, but that ones that do not have enough reads are removed.
 
-> **Instructions (1-2 paragraphs):** Describe the filtering process you used on the counts
-> matrix.
->
-> - Include two plots showing the distribution of counts before and after filtering
-> - State the number of genes present before and after filtering
-> - Justify in a paragraph why you chose to filter in this way
->
-> *Delete this instruction block once you've completed this section.*
 
 ```{r filter_counts}
 # Filter the counts matrix
@@ -137,32 +91,13 @@ filtered_counts %>%
 
 ## Differential Expression Analysis
 
-> **Instructions (3-4 paragraphs):**
->
-> - Create a table of the top 10 differentially expressed genes and the statistics provided
->   by DESeq2, ranked by adjusted p-value
-> - Choose a padj threshold and report the number of significant genes at this threshold,
->   separated into up- and downregulated
-> - Use the thresholded results to perform a DAVID or Enrichr analysis on the significant
->   genes at your chosen padj threshold
->     - State the background gene set you used and justify it
->     - State whether you submitted up- and downregulated genes together or separately,
->       and why
-> - Perform a GSEA analysis using
->   [fgsea](https://bioconductor.org/packages/release/bioc/html/fgsea.html) on your RNAseq
->   results using the C2 canonical pathways MSigDB dataset and log2 fold change as the
->   ranking metric
-> - Choose a padj threshold for the fgsea analysis and create a plot of your choice that
->   displays the top most significantly enriched pathways
-> - Comment briefly on the results of the DAVID or Enrichr analysis and the table you
->   created, and what it indicates about the biological processes that might differ
->   between groups
-> - Comment briefly on the results of the fgsea analysis by stating what you believe are
->   the main significant pathways of interest and why
-> - Compare the results from your DAVID/Enrichr analysis and your fgsea analysis and
->   comment on any similarities or differences you observe
->
-> *Delete this instruction block once you've completed this section.*
+The background gene set used for enrichr are "GO_Biological_Process_2023" and "KEGG_2021_Human" because they are both are part of fgsea making enrichr comparable to it. Up and down regulated genes are submitted separately to encrichr inorder to preserve the direction of change intact. If it was to be submitted together both the up and down regulated genes would be flagged as being enriched without knowing which direction it was enriched in. For fgsea 0.05 is chosen as the padj threshold and 0 for the log2FoldChange threshold. 
+
+None of the top 10 DE genes appear in the top pathways identified by fgsea. 
+
+The fgsea results show 1 repeated mention of neurons in the pathways.
+
+Between the upregulated genes in fgsea and enrichr there is one common mention of fibrils-fibrlyonis. Between the downregulated genes in fgsea and enrichr there are no commonalities.
 
 ```{r deseq2}
 # Run DESeq2
@@ -191,13 +126,16 @@ summary(res)
 res_tbl <- res %>%
   as.data.frame() %>%
   rownames_to_column("gene") %>%
+  left_join(raw_gene_mapping, by = "gene") %>%
   as_tibble() %>%
   arrange(padj)
+
+res_tbl_auth <- res_tbl
 
 top10 <- res_tbl %>%
   filter(!is.na(padj)) %>%
   slice_head(n = 10) %>%
-  select(gene, baseMean, log2FoldChange, pvalue, padj)
+  select(name, baseMean, log2FoldChange, pvalue, padj)
 
 top10
 ```
@@ -213,15 +151,15 @@ sig_counts <- sig_genes %>%
   bind_rows(tibble(direction = "Total", n = nrow(sig_genes)))
 
 sig_counts
+
 ```
 
 ```{r enrichment_input}
 # Prepare / write out gene lists and background for DAVID or Enrichr
 background <- res_tbl %>% filter(!is.na(padj)) %>% pull(gene)
-up_genes   <- sig_genes %>% filter(log2FoldChange > 0) %>% pull(gene)
-down_genes <- sig_genes %>% filter(log2FoldChange < 0) %>% pull(gene)
+up_genes   <- sig_genes %>% filter(log2FoldChange > 0) %>% pull(name)
+down_genes <- sig_genes %>% filter(log2FoldChange < 0) %>% pull(name)
 
-write_lines(sig_genes$gene, "sig_genes.txt")
 write_lines(up_genes,       "up_genes.txt")
 write_lines(down_genes,     "down_genes.txt")
 write_lines(background,     "background.txt")
@@ -229,20 +167,8 @@ write_lines(background,     "background.txt")
 
 ## Sample Quality Control
 
-> **Instructions (2 paragraphs):** Evaluate your samples before performing differential
-> expression. These plots tell you whether your downstream results can be trusted.
->
-> - Following the DESeq2 vignette, normalize the filtered counts using the rlog
->   transformation or the variance-stabilizing transformation
-> - Perform PCA on the normalized counts matrix and overlay the sample information in a
->   biplot of PC1 vs. PC2
-> - Create a heatmap or graphic of the sample-to-sample distances for the experiment
-> - Do the samples cluster by experimental group? Are any samples outliers? Do any
->   covariates appear to explain the variation better than the experimental groups?
-> - Based only on these plots, would you proceed to differential expression with all
->   samples as they are? If not, what would you change, and why?
->
-> *Delete this instruction block once you've completed this section.*
+The samples mostly cluster by experimental group, there is one outlier in the experimental group. 
+I would proceed to Differential Expression with the samples as they are due to the small number of them.
 
 ```{r normalize}
 # Normalize the filtered counts (rlog or VST)
@@ -286,17 +212,27 @@ heatmap(sampleDistMatrix,
 
 ## DAVID / Enrichr results
 
+```{r}
+setEnrichrSite("Enrichr")
+dbs <- c("GO_Biological_Process_2023", "KEGG_2021_Human")
+
+up_enr   <- enrichr(up_genes, dbs)
+down_enr <- enrichr(down_genes, dbs)
+
+head(up_enr$GO_Biological_Process_2023[, c("Term", "Overlap", "Combined.Score", "Genes")], 10)
+plotEnrich(up_enr$GO_Biological_Process_2023, showTerms = 15, orderBy = "Combined.Score")
+
+```
 
 
 ```{r fgsea}
 # Run fgsea using C2 canonical pathways and log2 fold change as the ranking metric
 
-json <- fromJSON("c2file.json")
+json <- fromJSON("c2pathways.json")
 pathways <- lapply(json, function(x) x$geneSymbols)
 
 ranks <- res_tbl %>%
-  left_join(raw_gene_mapping, by = "gene") %>%              # adds the "name" column
-  filter(!is.na(log2FoldChange), !is.na(name)) %>%
+  filter(!is.na(log2FoldChange), !is.na(gene)) %>%
   group_by(name) %>%
   summarise(log2FoldChange = mean(log2FoldChange)) %>%
   deframe()
@@ -322,6 +258,8 @@ top_paths <- fgsea_res %>%
          pathway = str_trunc(pathway, 45),
          pathway = fct_reorder(pathway, NES))
 
+top_paths
+
 ggplot(top_paths, aes(x = NES, y = pathway, fill = direction)) +
   geom_col() +
   scale_fill_manual(values = c(Up = "firebrick", Down = "steelblue")) +
@@ -333,153 +271,165 @@ ggplot(top_paths, aes(x = NES, y = pathway, fill = direction)) +
 
 ## fgsea results
 
-
+The down regulated pathways seemingly form 2 significantly related groups, neuron/neuronal/neurotransmitter related and GPCR related. It indicates neurodegeneration.
+The up regulated pathways indicated extra-celluar responses such as in collagen fibrils. This indicates injury response.
+Together up and down regulated pathways indicate that: there is neurodegeneration with injury response.
 
 ## Comparing DAVID/Enrichr and fgsea
-
-
+Betwen Enrichr and fgsea, there is a common mention of fibril/extra-cellular matrix in both plots/tables. 
 
 ## Interpretations
 
-> **Instructions (2-3 paragraphs):** Using the number and direction of your DE genes, along
-> with your pathway and enrichment results:
->
-> - Speculate broadly on the major changes caused by the experimental condition
-> - Which results most strongly support your speculation?
->
-> *Delete this instruction block once you've completed this section.*
-
-
+The pathways in fgsea strongly indicate that there is neurodegenration occuring, alongside this there is evidence from both enrichr and fgsea that there is injury response going on as well, as mentioned earlier.
 
 ## Your Conclusions and Follow-up
 
-> **Instructions:**
->
-> - Propose two to three additional experiments you might do to validate your findings.
->   You do not have to do them; just propose them and anticipate what they would show you
->   if your findings held, and what result would convince you that your findings were
->   wrong.
-> - Propose at least two follow-up experiments that would extend or expand on your
->   findings.
->
-> *Delete this instruction block once you've completed this section.*
-
 ### Validation experiments
+qPCR and repeat the experiment 
 
-
+For qPCR and repeating the experiment I would expect the same/similar pathways to up and down regulated as seen and identified in our analysis.
 
 ### Follow-up experiments
-
+Single cell RNA-seq and ATAC-Seq
 
 
 # Phase 2: Informed analysis
 
-> **Note:** Do not revise your Phase 1 interpretation. Phase 2 is meant as a way to compare
-> your results with the published work.
-
 ## Introduction
 
-> **Instructions (1 paragraph):**
->
-> - What is the biological background of the study?
-> - Why was the study performed?
-> - Why did the authors use the bioinformatic techniques they did?
->
-> *Delete this instruction block once you've completed this section.*
-
-
+Type 1 diabetes (T1D) is an autoimmune disease in which the immune system destroys insulin-producing pancreatic beta-cells. Genome-wide association studies have found more than 120 non-HLA risk regions, and one of them is TYK2, a Janus kinase that transmits signals from type I interferon and other cytokine receptors by activating STAT transcription factors. TYK2 is a T1D gene, but no one knew what it did in human pancreatic development or in the beta cell itself. The authors used ultra deep bulk RNA-seq across varied differntially stages(DESEQ2) in order to study which T1D candidate genes are dynamically regulated during pancreatic development, this identified TYK2 as a gene that happens during the endocrine stage.
 
 ## Replicate Figures 3C and 3F
 
-> **Instructions (3-4 paragraphs):**
->
-> - Create a volcano plot similar to the one seen in figure 3C
-> - Use your DAVID/Enrichr or fgsea results and create a plot resembling figure 3F but with
->   your findings. You do not need to use the same pathways as they did.
-> - Read their discussion of their results and address the numbered questions below.
->
-> *Delete this instruction block once you've completed this section.*
-
 ```{r volcano_plot}
 # Volcano plot similar to figure 3C
+lfc_cut  <- 0      
+padj_cut <- 0.05
 
+volc_genes <- sig_genes %>%
+  filter(!is.na(padj)) %>%                     
+  mutate(direction = case_when(
+           padj < padj_cut & log2FoldChange >  lfc_cut ~ "Up",
+           padj < padj_cut & log2FoldChange < -lfc_cut ~ "Down",
+           TRUE ~ "NS"),
+         neg_log10_padj = -log10(padj))
+
+# Top 20 up / top 20 down genes to label
+gene_labels <- volc_genes %>%
+  filter(direction != "NS") %>%
+  group_by(direction) %>%
+  arrange(padj, desc(abs(log2FoldChange)), .by_group = TRUE) %>%
+  slice_head(n = 20) %>%
+  ungroup()
+
+ggplot(volc_genes, aes(x = log2FoldChange, y = neg_log10_padj, color = direction)) +
+  geom_point(alpha = 0.6, size = 1.2) +
+  geom_hline(yintercept = -log10(padj_cut), linetype = "dashed", color = "grey40") +
+  geom_vline(xintercept = c(-lfc_cut, lfc_cut), linetype = "dashed", color = "grey40") +
+  geom_text_repel(data = gene_labels, aes(label = name),
+                  size = 2.5, max.overlaps = Inf,
+                  box.padding = 0.3, min.segment.length = 0,
+                  segment.size = 0.2, show.legend = FALSE) +
+  scale_color_manual(values = c(Up = "firebrick", Down = "steelblue", NS = "grey75"),
+                     labels = c(Up   = paste0("Up (", sum(volc_genes$direction == "Up"), ")"),
+                                Down = paste0("Down (", sum(volc_genes$direction == "Down"), ")"),
+                                NS   = "NS")) +
+  labs(title = "Differential expression",
+       x = expression(log[2]~"fold change"),
+       y = expression(-log[10]~"(adjusted p-value)"),
+       color = NULL) +
+  theme_minimal()
+
+ggsave("gene_volcano.png", width = 9, height = 7, dpi = 300)   
 ```
 
 ```{r figure_3f}
 # Enrichment plot resembling figure 3F using your DAVID/Enrichr or fgsea results
+n_show <- 5   # pathways per direction
 
+fig_df <- fgsea_res %>%
+  as_tibble() %>%
+  filter(padj < 0.05) %>%
+  mutate(direction = factor(ifelse(NES > 0, "Up", "Down"), levels = c("Up", "Down")),
+         pct_le    = lengths(leadingEdge) / size * 100) %>%   # leading-edge genes / pathway size
+  group_by(direction) %>%
+  arrange(padj, desc(abs(NES)), .by_group = TRUE) %>%
+  slice_head(n = n_show) %>%
+  ungroup() %>%
+  mutate(pathway = pathway %>%
+           str_remove("^[A-Z]+_") %>%
+           str_replace_all("_", " ") %>%
+           str_to_sentence() %>%
+           str_trunc(45),
+         pathway = fct_reorder(pathway, pct_le))
+
+ggplot(fig_df, aes(x = pct_le, y = pathway, fill = padj)) +
+  geom_col(color = "black", linewidth = 0.3, width = 0.7) +
+  facet_grid(direction ~ ., scales = "free_y", space = "free_y",
+             labeller = as_labeller(c(Up = "\u2191", Down = "\u2193"))) +
+  scale_fill_gradient(low = "red", high = "blue",
+                      name = expression("Adjusted"~italic(p)~"value"),
+                      guide = guide_colorbar(reverse = TRUE)) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  labs(title = "Reactome enrichment (fgsea)",
+       x = "Leading-edge genes / all genes in pathway (%)", y = NULL) +
+  theme_classic() +
+  theme(strip.background = element_blank(),
+        strip.text.y     = element_text(size = 18, angle = 0),
+        panel.spacing    = unit(0.8, "lines"),
+        axis.text.y      = element_text(size = 8, color = "black"),
+        axis.title.x     = element_text(color = "steelblue"),
+        legend.position  = "left")
+
+ggsave("fgsea_reactome_bar.png", width = 7, height = 4, dpi = 300)
 ```
 
 ### 1. Up- and downregulated genes
 
-> **Instructions:** Compare how many significant genes are up- and downregulated in their
-> findings and yours (using their significance threshold). List how many you find vs. how
-> many they report.
->
-> *Delete this instruction block once you've completed this section.*
-
 ```{r compare_counts}
 # Number of up- and downregulated genes at the authors' significance threshold
+sig_genes <- res_tbl %>%
+  filter(!is.na(padj), padj < 0.01)
+
+sig_counts_auth <- sig_genes%>%
+  mutate(direction = ifelse(log2FoldChange > 0, "Up", "Down")) %>%
+  dplyr::count(direction) %>%
+  bind_rows(tibble(direction = "Total", n = nrow(sig_genes)))
+
+sig_counts_auth
 
 ```
 
 |                | Your results | Reported in paper |
 |----------------|--------------|-------------------|
-| Upregulated    |              |                   |
-| Downregulated  |              |                   |
+| Upregulated    |      594     |       350         |
+| Downregulated  |      714     |       427         |
 
 
 
 ### 2. Enrichment comparison
 
-> **Instructions:** Compare their enrichment results with your DAVID/Enrichr and fgsea
-> analyses. Comment on any differences you observe.
->
-> *Delete this instruction block once you've completed this section.*
-
-
+The pathways identified in my results, the extra-cellular matrix pathways being up regulated and neuron related pathways being down regulated, are validated. The kidney development pathway which I did not specify in my first analysis but which was in the fgsea and enrichr results, is not found in the pathways of significance listed by the authors.
 
 ### 3. Sources of discrepancy
 
-> **Instructions:** List the candidate sources of discrepancy between your results and
-> theirs (e.g. genome and annotation versions, aligner, filtering, normalization,
-> thresholds, multiple testing correction). Using the paper's methods as evidence, comment
-> on at least two candidate sources you believe contribute the most to the differences you
-> observe.
->
-> - For each candidate source, propose a follow-up analysis or experiment that would reveal
->   whether it was the likely source of the differences. **You do not need to actually do
->   this analysis, just propose how.**
->
-> *Delete this instruction block once you've completed this section.*
+The sources of discripencies could come from the following and a accompanying followup analysis-
+- False Discovery Rate being 0.01 in the paper vs 0.05 in my analysis - Rerun analysis using fdr < 0.01 and compare to see how many genes survived my threshold vs the authors.
+- The filtering method being removing genes with < 50 reads in the paper vs 3 < reads < 10 in my analysis - Apply the papers filter to the counts matrix from our analysis. 
+- Fgsea only run with reactome and KEGG pathways only in the paper vs C2 pathways in my analysis - Run fgsea with only reactome and KEGG pathways, if the kidney developing pathway is present in the 
 
 
+The most contributing to the differences are the FDR rate cut off being different and the pathways being used with fgsea being more broad in my analysis.
 
 ## Comparing Interpretations
 
-> **Instructions (2-3 paragraphs):** Return to your first interpretations about the major
-> biological pathways implicated in the results:
->
-> - Did the authors emphasize any genes or pathways that were weak or absent in your
->   results? How strongly do you think their data support those claims?
-> - Which of your findings agree with the authors'? Does reaching the same result through
->   a different pipeline make you more or less confident in it, and why?
->
-> *Delete this instruction block once you've completed this section.*
+The pathways that I observed in my results, the fibrils and neuronal channels, were observered the papers results. However my claim of nureodegenracy is wrong rather the neuronal signal most likely reflects a weaker neurogenic program.
 
-
+I do feel confident in my pipeline but not in my ability to interpret it.
 
 ## Conclusions
 
-> **Instructions (1-2 paragraphs):**
->
-> - Compare your first conclusions with those made by the paper. Did they propose any
->   follow-up experiments or perform any validation? What was different between what you
->   proposed and what they did or proposed in the text?
->
-> *Delete this instruction block once you've completed this section.*
-
-
+The conclusions I made from the pathways identified were wrong. They did not propose any follow up experiment but they did showcase qPCR and scRNA-seq results to validate their experiments. They validated their experiment using the qPCR and scRNA-seq
 
 # Session Info
 

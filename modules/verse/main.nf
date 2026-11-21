@@ -19,7 +19,7 @@ process VERSE{
 
     script:
     """
-    verse -a ${verseInput.gtfFile} -t 'exon' -g gene_id -z 3 -s 1 -o ${verseInput.bamFile.simpleName} ${verseInput.bamFile}
+    verse -a ${verseInput.gtfFile} -t 'exon' -g gene_id -z 3 -s 2 -o ${verseInput.bamFile.simpleName} ${verseInput.bamFile}
     """
 
     stub:
