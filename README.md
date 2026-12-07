@@ -1,106 +1,122 @@
-# Project 2: RNAseq
+# RNA-seq Analysis of TYK2 in Human Pancreatic Development
 
-An end-to-end bulk RNA-seq analysis: a Nextflow pipeline that turns paired-end FASTQ reads into a gene counts matrix, followed by differential expression and pathway enrichment analysis in R. The analysis was done in two phases. In Phase 1 the samples' biology was unknown. In Phase 2 the results were compared with the source publication, a study of **TYK2** in human pancreatic / beta-cell development and its link to Type 1 diabetes.
+A reproducible, containerized **Nextflow** pipeline that processes paired-end bulk RNA-seq data, from
+raw reads to a gene counts matrix, followed by differential expression and pathway enrichment analysis
+in R. The analysis was done in two phases: in Phase 1 the samples' biology was unknown; in Phase 2 the
+results were compared with the source publication, a study of **TYK2** in human pancreatic / beta-cell
+development and its link to Type 1 diabetes.
+
+Built for BF528 (Applications in Translational Bioinformatics) at Boston University.
 
 - Project instructions: [Project 2 RNAseq](https://bu-bioinfo.github.io/bf528/projects/project_2_rnaseq/)
 - Report guidelines: [Project 2 Report Guidelines](https://bu-bioinfo.github.io/bf528/projects/project_2_report/)
-- Full write-up: [`rnaseq-report.Rmd`](rnaseq-report.Rmd) / [`rnaseq-report.html`](rnaseq-report.html)
-- Pipeline specification and validation table: [`specifications.md`](specifications.md)
 
----
+## Highlights
 
-## 1. Nextflow pipeline
+- 7 modular Nextflow processes using static typing (`nextflow.enable.types`) and record-based channels
+- Every step runs in a pinned Singularity container; matching conda environments are in `envs/`
+- Runs on an SGE HPC cluster, and `-stub-run` checks the workflow logic without running any tools
+- Reproduces the paper's differential expression results exactly at its FDR cutoff (**350 up / 427 down**)
+- Downstream report (`rnaseq-report.Rmd` / `rnaseq-report.html`) compares the results against the published study
+
+## Pipeline Overview
 
 ![workflow](project-2-workflow-diagram.svg)
 
-| Step | Tool (version) | Key settings | Module |
-|---|---|---|---|
-| Read QC | FastQC 0.12.1 | defaults | `modules/fastqc` |
-| Genome index | STAR 2.7.11b | `--runMode genomeGenerate` with GENCODE v45 GTF | `modules/star_index` |
-| Alignment | STAR 2.7.11b | `--outSAMtype BAM Unsorted`, `--readFilesCommand zcat` | `modules/star_align` |
-| QC aggregation | MultiQC 1.33 | FastQC zips + STAR `Log.final.out` | `modules/multiqc` |
-| Quantification | VERSE 0.1.5 | `-t exon -g gene_id -z 3 -s 2` (intersection-nonempty, reverse-stranded) | `modules/verse` |
-| Counts matrix | pandas ([`bin/concat_cts.py`](bin/concat_cts.py)) | joins per-sample `.exon.txt` on gene ID | `modules/concat_cts` |
-| Gene ID → name map | Python ([`bin/parse_gtf.py`](bin/parse_gtf.py)) | parses `gene_id` / `gene_name` from `gene` rows of the GTF | `modules/parse_gtf` |
+| Stage | Tools | Key choices |
+|---|---|---|
+| QC | FastQC 0.12.1, MultiQC 1.33 | FastQC zips + STAR `Log.final.out` aggregated |
+| Genome index | STAR 2.7.11b | `--runMode genomeGenerate` with the GENCODE v45 GTF |
+| Alignment | STAR 2.7.11b | `--outSAMtype BAM Unsorted`, `--readFilesCommand zcat` |
+| Quantification | VERSE 0.1.5 | `-t exon -g gene_id -z 3 -s 2` (intersection-nonempty, reverse-stranded) |
+| Counts matrix | pandas ([`bin/concat_cts.py`](bin/concat_cts.py)) | Joins per-sample `.exon.txt` on gene ID |
+| Gene ID → name map | Python ([`bin/parse_gtf.py`](bin/parse_gtf.py)) | Parses `gene_id` / `gene_name` from `gene` rows of the GTF |
+| Differential expression | DESeq2 | Keep genes with ≥ 10 counts in ≥ 3 samples; `~ condition`, `exp` vs `control` |
+| Enrichment | Enrichr, fgsea | GO BP 2023 + KEGG 2021 Human (Enrichr); MSigDB C2 canonical, ranked by log2FC (fgsea) |
 
-- **Reference:** GRCh38 primary assembly + GENCODE v45 annotation.
-- **Samples:** 6 paired-end libraries, `control_rep1-3` and `exp_rep1-3` ([`full_samplesheet.csv`](full_samplesheet.csv)). [`subset_samplesheet.csv`](subset_samplesheet.csv) holds a small subset for testing.
-- **Execution:** uses Nextflow typed records (`nextflow.enable.types`). Every process has a `stub:` block for dry runs. Containers run through Singularity. An SGE `cluster` profile sets resource labels (`process_single/low/medium/high`), and STAR runs on AVX2 nodes ([`nextflow.config`](nextflow.config)).
-- **Published outputs:** `multiqc_report.html`, `counts_matrix.tsv`, `gene_mapping.csv`.
+## Data
+
+Six paired-end libraries, `control_rep1-3` and `exp_rep1-3`, about 85 to 119M reads per sample. The
+sample sheets list `name,r1,r2`:
+
+- `full_samplesheet.csv`: the full data (default)
+- `subset_samplesheet.csv`: a small subset of reads for quick tests
+
+Reference paths (GRCh38 primary assembly, GENCODE v45 GTF) are set in `nextflow.config`.
+
+## Usage
+
+Requires Nextflow (≥ 25.x) and Singularity.
 
 ```bash
-nextflow run main.nf -profile singularity,cluster          # full run
-nextflow run main.nf -profile singularity,local -stub-run  # dry run with placeholder outputs
+# Check the workflow logic without running any tools
+nextflow run main.nf -profile singularity,local -stub-run
+
+# Full run on an SGE cluster with containers
+nextflow run main.nf -profile singularity,cluster
 ```
 
-## 2. Read quality control
+`resume = true` is set in the config, so the STAR index is reused on later runs. STAR runs on AVX2
+nodes (`-l avx2`). To test on the subset, point `params.full_reads` in `main.nf` at `params.subset_reads`.
 
-- 84.5M–118.9M reads per sample. Adapter content was 0.01–0.55%.
-- Overrepresented sequences made up less than 1% of reads. FastQC flagged duplication levels, which is expected for RNA-seq.
-- 79M–110M uniquely mapped reads per sample, and 3M–5.2M multimapped.
-- **Conclusion:** the libraries are high quality and fit for downstream analysis.
+## Outputs (`results/`)
 
-## 3. Differential expression (DESeq2)
+| File | Contents |
+|---|---|
+| `multiqc_report.html` | Combined QC report (FastQC + STAR) |
+| `counts_matrix.tsv` | Gene × sample raw counts matrix |
+| `gene_mapping.csv` | Ensembl gene ID → gene name map |
 
-- **Filtering:** genes were kept if they had ≥ 10 raw counts in at least 3 samples (the smallest group size, following the DESeq2 vignette). This took the matrix from **63,241 to 20,194 genes**.
-- **Model:** `~ condition` (control vs exp), contrast `exp` vs `control`.
-- **Sample QC:** in the VST-normalized PCA and the sample-distance heatmap, samples mostly cluster by condition, with one outlier in the experimental group. All 6 samples were kept because there are so few replicates.
+The R report then writes the DE gene lists (`up_genes.txt`, `down_genes.txt`, `background.txt`) and
+the replicated paper figures (`gene_volcano.png`, `fgsea_reactome_bar.png`).
 
-**Significant genes**
+## Key Results
 
-| Threshold | Up | Down | Total |
-|---|---|---|---|
-| padj < 0.05 (my analysis) | 594 | 714 | 1,308 |
-| padj < 0.01 (paper's threshold) | 350 | 427 | 777 |
-| Reported in paper (padj < 0.01) | 350 | 427 | 777 |
-
-**Top DE genes by padj:** RPS4Y1 (log2FC −8.98), PNPO (−4.06), ENSG00000289575 (+3.70), PCDHGA10 (+4.46), YPEL3-DT (−2.40), LINC02506, SLC2A14 (+4.67), ENSG00000286339, ENSG00000289456, RPS3AP6.
-
-Gene lists for enrichment are saved as [`up_genes.txt`](up_genes.txt), [`down_genes.txt`](down_genes.txt) and [`background.txt`](background.txt).
+- 84.5M to 118.9M reads per sample, 0.01% to 0.55% adapter content, and 79M to 110M uniquely mapped
+  reads per sample. The libraries are high quality.
+- Filtering kept **20,194 of 63,241 genes**. Samples mostly cluster by condition in the PCA, with one
+  outlier in the experimental group; all 6 samples were kept because there are so few replicates.
+- **1,308 DE genes at padj < 0.05** (594 up / 714 down). At the paper's padj < 0.01 cutoff the
+  pipeline gives **350 up / 427 down, matching the paper exactly**.
+- Enrichr and fgsea agree on **extracellular matrix / collagen fibril** pathways being upregulated.
+  fgsea also finds p53 / TAp63 pathways up, and neuronal, synaptic, potassium channel and GPCR
+  pathways down.
+- **Phase 1 (blind)** read the results as neurodegeneration with an injury response. **Phase 2**
+  showed this was wrong: in pancreatic endocrine development the neuronal signal most likely reflects
+  a **weaker neurogenic / endocrine program** rather than neuronal loss.
+- Differences from the paper come from the FDR threshold (0.05 vs 0.01), count filtering (≥ 10 counts
+  in ≥ 3 samples vs < 50 reads removed), and gene sets (all of C2 vs Reactome + KEGG only, which likely
+  explains the extra *kidney development* pathway). They are discussed in the report.
 
 ![volcano](gene_volcano.png)
-
-## 4. Pathway enrichment
-
-**Enrichr** (GO Biological Process 2023, KEGG 2021 Human). Up- and down-regulated genes were submitted separately so the direction of change is kept. Top upregulated GO terms include negative regulation of blood coagulation, fibrinolysis / plasminogen activation, **extracellular matrix organization**, regulation of apoptosis, and kidney development.
-
-**fgsea** (MSigDB C2 canonical pathways, genes ranked by log2FC, padj < 0.05):
-
-| Direction | Top pathways |
-|---|---|
-| **Up** | PID p53 downstream pathway, PID TAp63 pathway, Reactome extracellular matrix organization, Reactome assembly of collagen fibrils, KEGG Medicus IGF/IGF1R–RAS–ERK |
-| **Down** | Reactome neuronal system, transmission across chemical synapses, potassium channels, signaling by GPCR, WP cell lineage map for neuronal differentiation, nicotine / synaptic pathways |
-
 ![fgsea](fgsea_reactome_bar.png)
 
-Enrichr and fgsea agree on **extracellular matrix / collagen fibril** pathways being upregulated. None of the top 10 DE genes appear in the leading fgsea pathways.
+See `rnaseq-report.html` for the full analysis, figures and discussion.
 
-## 5. Findings and interpretation
+## Use of AI Assistance
 
-**Phase 1 (blind):** the down-regulated neuronal, synaptic and GPCR pathways, together with the up-regulated ECM, collagen and p53 pathways, were read as *neurodegeneration with an injury response*.
+I built the Nextflow pipeline and ran the analysis myself without AI assistance. I used
+[Claude Code](https://claude.com/claude-code), Anthropic's AI coding assistant, only to help write the
+plotting code in `rnaseq-report.Rmd` (e.g. the volcano plot and fgsea bar chart). The analysis
+decisions (filtering thresholds, DESeq2 model, enrichment gene sets) and the written interpretation
+and discussion in the report are my own.
 
-**Phase 2 (informed, compared with the TYK2 / T1D paper):**
-- At the authors' FDR cutoff (padj < 0.01), the pipeline reproduces the paper's DE gene counts exactly: **350 up / 427 down**.
-- The main enrichment patterns match the paper: ECM / collagen fibril pathways up, and neuronal / ion-channel pathways down.
-- The Phase 1 *neurodegeneration* interpretation was wrong. In the context of pancreatic endocrine development, the neuronal signal most likely reflects a **weaker neurogenic / endocrine program** rather than neuronal loss.
-- *Kidney development* (seen in Enrichr) is not among the authors' reported pathways.
-
-**Sources of discrepancy with the paper**
-1. FDR threshold: 0.05 here vs 0.01 in the paper.
-2. Count filtering: ≥ 10 counts in ≥ 3 samples here vs removing genes with < 50 reads in the paper.
-3. Gene sets: all of C2 here vs only Reactome and KEGG in the paper. This broader set likely explains the extra pathways such as kidney development.
-
-**Proposed validation / follow-up:** qPCR of key DE genes and a replicate experiment, then single-cell RNA-seq and ATAC-seq. The authors also validated their results with qPCR and scRNA-seq.
-
-## Repository layout
+## Repository Layout
 
 ```
-main.nf, nextflow.config     Nextflow workflow and profiles
-modules/                     One process per tool (FastQC, STAR index/align, MultiQC, VERSE, concat, parse GTF)
-bin/                         Python helpers (concat_cts.py, parse_gtf.py)
-envs/                        Conda env specs pinning tool versions
-rnaseq-report.Rmd / .html    DESeq2, Enrichr and fgsea analysis and write-up
-*_genes.txt, background.txt  DE gene lists for enrichment
-gene_volcano.png, fgsea_reactome_bar.png   Replicated paper figures (3C, 3F)
-report-*.html                Nextflow execution report (final run)
+main.nf                  # Workflow definition and published outputs
+nextflow.config          # Parameters, references, profiles (cluster/singularity/conda/local)
+modules/                 # One folder per process (FastQC, STAR index/align, MultiQC, VERSE, concat, parse GTF)
+bin/                     # Python helpers (concat_cts.py, parse_gtf.py)
+envs/                    # Pinned conda environments matching the container versions
+rnaseq-report.Rmd / .html # DESeq2, Enrichr and fgsea analysis and comparison with the published study
+specifications.md        # Step-by-step pipeline specification and validation table
+*_genes.txt, background.txt # DE gene lists for enrichment
+report-*.html            # Nextflow execution report (final run)
 ```
+
+## Reference
+
+Chandra V, Ibrahim H, et al. *The type 1 diabetes gene TYK2 regulates β-cell development and its
+responses to interferon-α.* Nat Commun. 2022;13:6363. doi:[10.1038/s41467-022-34069-z](https://doi.org/10.1038/s41467-022-34069-z)
+([PMC9606380](https://pmc.ncbi.nlm.nih.gov/articles/PMC9606380/)).
