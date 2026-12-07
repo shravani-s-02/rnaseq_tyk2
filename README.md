@@ -56,7 +56,7 @@ nextflow run main.nf -profile singularity,local -stub-run  # dry run with placeh
 
 **Top DE genes by padj:** RPS4Y1 (log2FC −8.98), PNPO (−4.06), ENSG00000289575 (+3.70), PCDHGA10 (+4.46), YPEL3-DT (−2.40), LINC02506, SLC2A14 (+4.67), ENSG00000286339, ENSG00000289456, RPS3AP6.
 
-Gene lists for enrichment are saved as [`up_genes.txt`](up_genes.txt), [`down_genes.txt`](down_genes.txt), [`sig_genes.txt`](sig_genes.txt) and [`background.txt`](background.txt).
+Gene lists for enrichment are saved as [`up_genes.txt`](up_genes.txt), [`down_genes.txt`](down_genes.txt) and [`background.txt`](background.txt).
 
 ![volcano](gene_volcano.png)
 
@@ -102,5 +102,5 @@ envs/                        Conda env specs pinning tool versions
 rnaseq-report.Rmd / .html    DESeq2, Enrichr and fgsea analysis and write-up
 *_genes.txt, background.txt  DE gene lists for enrichment
 gene_volcano.png, fgsea_reactome_bar.png   Replicated paper figures (3C, 3F)
-report-*.html                Nextflow execution reports
+report-*.html                Nextflow execution report (final run)
 ```
