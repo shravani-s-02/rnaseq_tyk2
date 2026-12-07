@@ -6,7 +6,7 @@ in R. The analysis was done in two phases: in Phase 1 the samples' biology was u
 results were compared with the source publication, a study of **TYK2** in human pancreatic / beta-cell
 development and its link to Type 1 diabetes.
 
-Built for BF528 (Applications in Translational Bioinformatics) at Boston University.
+Built for BF528 (Genomic Data Analysis) at Boston University.
 
 - Project instructions: [Project 2 RNAseq](https://bu-bioinfo.github.io/bf528/projects/project_2_rnaseq/)
 - Report guidelines: [Project 2 Report Guidelines](https://bu-bioinfo.github.io/bf528/projects/project_2_report/)
